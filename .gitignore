@@ -75,3 +75,14 @@ data/
 ### Temporary files
 tmp/
 temp/
+### Java / Maven build output
+target/
+*.class
+*.jar
+*.war
+*.ear
+
+### Node.js
+node_modules/
+.next/
+.nuxt/

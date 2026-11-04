@@ -1,12 +1,9 @@
 package com.example.shop.application.service;
 
-import com.example.shop.application.dto.request.ChangePasswordRequest;
-import com.example.shop.application.dto.request.GoogleLoginRequest;
-import com.example.shop.application.dto.request.LinkGoogleRequest;
-import com.example.shop.application.dto.request.LoginRequest;
-import com.example.shop.application.dto.request.RegisterRequest;
+import com.example.shop.application.dto.request.*;
 import com.example.shop.application.dto.response.AuthResponse;
 import com.example.shop.domain.entity.Cart;
+import com.example.shop.domain.entity.RefreshToken;
 import com.example.shop.domain.entity.Role;
 import com.example.shop.domain.entity.User;
 import com.example.shop.domain.exception.AppException;
@@ -20,7 +17,6 @@ import com.example.shop.infrastructure.utils.GoogleVerifier;
 import com.google.api.client.googleapis.auth.oauth2.GoogleIdToken;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -31,7 +27,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
-import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -47,7 +42,7 @@ public class AuthService {
     private final GoogleVerifier googleVerifier;
     private final OtpVerificationRepository otpVerificationRepository;
     private final EmailService emailService;
-
+    private final RefreshTokenService refreshTokenService;
 
     @Transactional
     public AuthResponse register(RegisterRequest request) {
@@ -202,11 +197,24 @@ public class AuthService {
     }
 
     @Transactional
-    public void logout(String bearerToken) {
-        if (!StringUtils.hasText(bearerToken) || !bearerToken.startsWith("Bearer "))
-            throw new AppException(ErrorCode.UNAUTHORIZED);
+    public AuthResponse refreshToken(RefreshTokenRequest request) {
+        return refreshTokenService.rotateRefreshToken(request);
+    }
 
-        log.info("User logout requested");
+    @Transactional
+    public void logout(String bearerToken) {
+        if (!StringUtils.hasText(bearerToken) || !bearerToken.startsWith("Bearer ")) {
+            throw new AppException(ErrorCode.UNAUTHORIZED);
+        }
+
+        try {
+            String token = bearerToken.substring(7);
+            String username = tokenProvider.getUsernameFromJWT(token);
+            userRepository.findByUsername(username).ifPresent(refreshTokenService::revokeByUser);
+            log.info("User '{}' logged out and refreshed tokens were revoked", username);
+        } catch (Exception e) {
+            log.warn("Could not revoke refresh token on logout: {}", e.getMessage());
+        }
     }
 
     @Transactional
@@ -226,11 +234,14 @@ public class AuthService {
         user.setPassword(passwordEncoder.encode(request.getNewPassword()));
         userRepository.save(user);
 
-        log.info("User '{}' changed password successfully", user.getUsername());
+        // Thu hồi toàn bộ refresh token cũ khi đổi mật khẩu để bắt đăng nhập lại trên các thiết bị khác
+        refreshTokenService.revokeByUser(user);
+
+        log.info("User '{}' changed password successfully and revoked all refresh tokens", user.getUsername());
     }
 
     @Transactional
-    public void forgotPassword(com.example.shop.application.dto.request.ForgotPasswordRequest request) {
+    public void forgotPassword(ForgotPasswordRequest request) {
         User user = userRepository.findByEmail(request.getEmail())
                 .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
 
@@ -256,7 +267,7 @@ public class AuthService {
     }
 
     @Transactional
-    public void resetPassword(com.example.shop.application.dto.request.ResetPasswordRequest request) {
+    public void resetPassword(ResetPasswordRequest request) {
         com.example.shop.domain.entity.OtpVerification otpVerification = otpVerificationRepository
                 .findByEmailAndOtpCodeAndIsUsedFalse(request.getEmail(), request.getOtp())
                 .orElseThrow(() -> new AppException(ErrorCode.INVALID_OTP));
@@ -276,11 +287,16 @@ public class AuthService {
         otpVerification.setIsUsed(true);
         otpVerificationRepository.save(otpVerification);
 
+        // Thu hồi toàn bộ refresh token khi reset password
+        refreshTokenService.revokeByUser(user);
+
         log.info("Password reset successfully for email: {}", request.getEmail());
     }
 
-
     private AuthResponse buildAuthResponse(String accessToken, User user) {
+        // Sinh Refresh Token kèm theo khi đăng nhập thành công
+        RefreshToken refreshToken = refreshTokenService.createRefreshToken(user);
+
         // Extract all roles to comma-separated string for backwards compatibility payload
         String rolesStr = user.getRoles().stream()
                 .map(Role::getName)
@@ -288,6 +304,7 @@ public class AuthService {
                 
         return AuthResponse.builder()
                 .token(accessToken)
+                .refreshToken(refreshToken.getToken())
                 .type("Bearer")
                 .id(user.getId())
                 .username(user.getUsername())

@@ -153,6 +153,7 @@ const CheckoutPage = () => {
         try {
           const finalPrice = totalPrice - (discountInfo?.discount || 0);
           const paymentRes = await paymentServiceApi.createUrl({
+            orderId: order.id,
             amount: finalPrice,
             orderInfo: `Thanh toan don hang #${order.id}`,
             bankCode: "",

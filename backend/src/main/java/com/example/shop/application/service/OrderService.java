@@ -9,7 +9,9 @@ import com.example.shop.domain.enums.OrderStatus;
 import com.example.shop.domain.exception.AppException;
 import com.example.shop.domain.exception.ErrorCode;
 import com.example.shop.domain.repository.*;
+import com.example.shop.infrastructure.config.VNPayConfig;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.Page;
@@ -19,10 +21,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class OrderService {
     private final OrderRepository orderRepository;
     private final OrderItemRepository orderItemRepository;
@@ -37,6 +42,7 @@ public class OrderService {
 
     private final VoucherService voucherService;
     private final EmailService emailService;
+    private final VNPayConfig vnPayConfig;
 
     @Lazy
     @Autowired
@@ -209,19 +215,10 @@ public class OrderService {
                 "Đơn hàng #" + orderId + " đã bị khách hàng " + order.getUser().getFullName() + " hủy.",
                 NotificationType.ORDER);
 
-        // Restore stock
+        // Restore stock & revert voucher
+        restoreStockAndVoucher(order);
+
         List<OrderItem> items = orderItemRepository.findByOrder(order);
-        for (OrderItem item : items) {
-            ProductVariant variant = item.getProductVariant();
-            if (variant != null) {
-                variant.setQuantity(variant.getQuantity() + item.getQuantity());
-                productVariantRepository.save(variant);
-            }
-        }
-
-        // Revert Voucher Usage
-        voucherUsageRepository.findByOrderId(orderId).ifPresent(voucherUsageRepository::delete);
-
         return orderMapper.toOrderResponse(order, items.stream().map(orderMapper::toOrderItemResponse).toList());
     }
 
@@ -251,18 +248,7 @@ public class OrderService {
         }
 
         if (status == OrderStatus.CANCELLED) {
-            // Restore stock
-            List<OrderItem> items = orderItemRepository.findByOrder(order);
-            for (OrderItem item : items) {
-                ProductVariant variant = item.getProductVariant();
-                if (variant != null) {
-                    variant.setQuantity(variant.getQuantity() + item.getQuantity());
-                    productVariantRepository.save(variant);
-                }
-            }
-
-            // Revert Voucher Usage
-            voucherUsageRepository.findByOrderId(orderId).ifPresent(voucherUsageRepository::delete);
+            restoreStockAndVoucher(order);
         }
 
         order.setStatus(status);
@@ -306,6 +292,212 @@ public class OrderService {
         List<OrderItem> items = orderItemRepository.findByOrder(order);
         return orderMapper.toOrderResponse(order, items.stream().map(orderMapper::toOrderItemResponse).toList());
     }
+
+    /**
+     * Xử lý Webhook IPN chuẩn từ VNPay server-to-server.
+     */
+    @Transactional
+    public Map<String, String> processVnPayIpn(Map<String, String> params) {
+        Map<String, String> response = new HashMap<>();
+
+        // 1. Kiểm tra chữ ký bảo mật Checksum
+        if (!vnPayConfig.verifySignature(params)) {
+            log.error("VNPay IPN: Invalid Checksum for TxnRef: {}", params.get("vnp_TxnRef"));
+            response.put("RspCode", "97");
+            response.put("Message", "Invalid Checksum");
+            return response;
+        }
+
+        // 2. Parse Order ID
+        Long orderId = parseOrderId(params);
+        if (orderId == null) {
+            log.error("VNPay IPN: OrderId not found in TxnRef: {} or OrderInfo: {}",
+                    params.get("vnp_TxnRef"), params.get("vnp_OrderInfo"));
+            response.put("RspCode", "01");
+            response.put("Message", "Order not Found");
+            return response;
+        }
+
+        // 3. Tìm đơn hàng
+        Order order = orderRepository.findById(orderId).orElse(null);
+        if (order == null) {
+            log.error("VNPay IPN: Order #{} does not exist", orderId);
+            response.put("RspCode", "01");
+            response.put("Message", "Order not Found");
+            return response;
+        }
+
+        // 4. Kiểm tra số tiền
+        long vnpAmount = Long.parseLong(params.get("vnp_Amount")) / 100;
+        long expectedAmount = order.getFinalAmount().longValue();
+        if (vnpAmount != expectedAmount) {
+            log.error("VNPay IPN: Amount mismatch for order #{}. Expected: {}, Received: {}",
+                    orderId, expectedAmount, vnpAmount);
+            response.put("RspCode", "04");
+            response.put("Message", "Invalid Amount");
+            return response;
+        }
+
+        // 5. Kiểm tra trạng thái đơn
+        if (order.getStatus() != OrderStatus.AWAIT_PAYMENT) {
+            log.info("VNPay IPN: Order #{} already confirmed or processed. Status: {}", orderId, order.getStatus());
+            response.put("RspCode", "02");
+            response.put("Message", "Order already confirmed");
+            return response;
+        }
+
+        String responseCode = params.get("vnp_ResponseCode");
+        String transactionStatus = params.getOrDefault("vnp_TransactionStatus", "00");
+
+        // 6. Cập nhật trạng thái
+        if ("00".equals(responseCode) && "00".equals(transactionStatus)) {
+            order.setStatus(OrderStatus.PENDING);
+            orderRepository.save(order);
+
+            notificationService.notifyManagement(
+                    "Thanh toán VNPay thành công",
+                    "Đơn hàng #" + orderId + " đã thanh toán " + vnpAmount + " VND qua VNPay thành công.",
+                    NotificationType.ORDER);
+
+            notificationService.createNotification(
+                    order.getUser().getId(),
+                    "Thanh toán thành công",
+                    "Đơn hàng #" + orderId + " của bạn đã thanh toán VNPay thành công và đang chờ xác nhận.",
+                    NotificationType.ORDER);
+
+            log.info("VNPay IPN: Successfully confirmed payment for order #{}", orderId);
+        } else {
+            // Giao dịch không thành công hoặc bị khách hàng hủy
+            order.setStatus(OrderStatus.CANCELLED);
+            orderRepository.save(order);
+            restoreStockAndVoucher(order);
+
+            notificationService.createNotification(
+                    order.getUser().getId(),
+                    "Thanh toán thất bại",
+                    "Giao dịch thanh toán VNPay cho đơn hàng #" + orderId + " không thành công. Đơn hàng đã tự động hủy.",
+                    NotificationType.ORDER);
+
+            log.info("VNPay IPN: Payment failed for order #{}. Reason code: {}", orderId, responseCode);
+        }
+
+        response.put("RspCode", "00");
+        response.put("Message", "Confirm Success");
+        return response;
+    }
+
+    /**
+     * Xác thực và trả về kết quả an toàn cho Return URL từ VNPay.
+     */
+    @Transactional
+    public OrderResponse processVnPayReturn(Map<String, String> params) {
+        if (!vnPayConfig.verifySignature(params)) {
+            log.error("VNPay Return: Invalid Signature");
+            throw new AppException(ErrorCode.INVALID_CREDENTIALS);
+        }
+
+        Long orderId = parseOrderId(params);
+        if (orderId == null) {
+            throw new AppException(ErrorCode.ORDER_NOT_FOUND);
+        }
+
+        Order order = orderRepository.findById(orderId)
+                .orElseThrow(() -> new AppException(ErrorCode.ORDER_NOT_FOUND));
+
+        String responseCode = params.get("vnp_ResponseCode");
+
+        // Nếu IPN chưa kịp chạy hoặc chạy song song
+        if (order.getStatus() == OrderStatus.AWAIT_PAYMENT) {
+            if ("00".equals(responseCode)) {
+                order.setStatus(OrderStatus.PENDING);
+                orderRepository.save(order);
+
+                notificationService.notifyManagement(
+                        "Thanh toán VNPay thành công",
+                        "Đơn hàng #" + orderId + " đã thanh toán qua VNPay thành công.",
+                        NotificationType.ORDER);
+            } else {
+                order.setStatus(OrderStatus.CANCELLED);
+                orderRepository.save(order);
+                restoreStockAndVoucher(order);
+            }
+        }
+
+        List<OrderItem> items = orderItemRepository.findByOrder(order);
+        return orderMapper.toOrderResponse(order, items.stream().map(orderMapper::toOrderItemResponse).toList());
+    }
+
+    /**
+     * Tự động hủy các đơn hàng AWAIT_PAYMENT đã quá hạn (15 phút) để giải phóng tồn kho.
+     */
+    @Transactional
+    public int cancelExpiredOrders() {
+        LocalDateTime threshold = LocalDateTime.now().minusMinutes(15);
+        List<Order> expiredOrders = orderRepository.findByStatusAndOrderDateBefore(OrderStatus.AWAIT_PAYMENT, threshold);
+
+        if (expiredOrders.isEmpty()) {
+            return 0;
+        }
+
+        log.info("Scheduled: Found {} expired AWAIT_PAYMENT orders to cancel", expiredOrders.size());
+
+        for (Order order : expiredOrders) {
+            try {
+                order.setStatus(OrderStatus.CANCELLED);
+                orderRepository.save(order);
+                restoreStockAndVoucher(order);
+
+                notificationService.createNotification(
+                        order.getUser().getId(),
+                        "Đơn hàng tự động hủy",
+                        "Đơn hàng #" + order.getId() + " đã tự động hủy do quá hạn 15 phút thanh toán VNPay.",
+                        NotificationType.ORDER);
+
+                log.info("Cancelled expired order #{}", order.getId());
+            } catch (Exception e) {
+                log.error("Error cancelling expired order #{}: {}", order.getId(), e.getMessage());
+            }
+        }
+
+        return expiredOrders.size();
+    }
+
+    private void restoreStockAndVoucher(Order order) {
+        List<OrderItem> items = orderItemRepository.findByOrder(order);
+        for (OrderItem item : items) {
+            ProductVariant variant = item.getProductVariant();
+            if (variant != null) {
+                variant.setQuantity(variant.getQuantity() + item.getQuantity());
+                productVariantRepository.save(variant);
+            }
+        }
+        voucherUsageRepository.findByOrderId(order.getId()).ifPresent(voucherUsageRepository::delete);
+    }
+
+    private Long parseOrderId(Map<String, String> params) {
+        String txnRef = params.get("vnp_TxnRef");
+        if (txnRef != null && !txnRef.isBlank()) {
+            if (txnRef.contains("_")) {
+                try {
+                    return Long.parseLong(txnRef.split("_")[0]);
+                } catch (NumberFormatException ignored) {}
+            }
+            try {
+                return Long.parseLong(txnRef);
+            } catch (NumberFormatException ignored) {}
+        }
+
+        String orderInfo = params.get("vnp_OrderInfo");
+        if (orderInfo != null && orderInfo.contains("#")) {
+            try {
+                String part = orderInfo.substring(orderInfo.lastIndexOf("#") + 1).trim();
+                String digits = part.replaceAll("[^0-9].*$", "");
+                return Long.parseLong(digits);
+            } catch (Exception ignored) {}
+        }
+        return null;
+    }
+
     @Transactional
     public OrderResponse confirmPayment(Long orderId) {
         Order order = orderRepository.findById(orderId)
@@ -318,10 +510,9 @@ public class OrderService {
         order.setStatus(OrderStatus.PENDING);
         orderRepository.save(order);
 
-        // Notify Management about payment
         notificationService.notifyManagement(
                 "Thanh toán thành công",
-                "Đơn hàng #" + orderId + " đã được thanh toán qua VNPay và chuyển sang trạng thái chờ xác nhận.",
+                "Đơn hàng #" + orderId + " đã được thanh toán và chuyển sang trạng thái chờ xác nhận.",
                 NotificationType.ORDER);
 
         List<OrderItem> items = orderItemRepository.findByOrder(order);

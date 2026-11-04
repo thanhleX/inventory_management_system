@@ -6,6 +6,11 @@ const paymentServiceApi = {
     const response = await axiosClient.post('/vnpay/create-payment', data);
     return response;
   },
+  handlePaymentReturn: async (queryString) => {
+    // Backend xác thực chữ ký HMAC-SHA512 an toàn
+    const response = await axiosClient.get(`/vnpay/payment-return${queryString}`);
+    return response;
+  },
   checkHealth: async () => {
     try {
       // Gọi endpoint health check của module VNPay trên backend chính

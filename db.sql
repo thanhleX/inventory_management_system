@@ -85,6 +85,21 @@ CREATE TABLE user_roles (
   CONSTRAINT fk_ur_role FOREIGN KEY (role_id) REFERENCES roles(id) ON DELETE CASCADE
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
 -- ============================================================
+
+-- ============================================================
+-- REFRESH TOKENS
+-- Entity: RefreshToken extends BaseEntity
+-- ============================================================
+CREATE TABLE IF NOT EXISTS refresh_tokens (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  user_id BIGINT NOT NULL,
+  token VARCHAR(255) NOT NULL UNIQUE,
+  expiry_date DATETIME(6) NOT NULL,
+  is_revoked BOOLEAN NOT NULL DEFAULT FALSE,
+  CONSTRAINT fk_rt_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  INDEX idx_rt_token (token),
+  INDEX idx_rt_user (user_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
 -- OTP VERIFICATIONS
 -- Entity: OtpVerification extends BaseEntity
 -- Fields: id, email, otp_code, expired_at, is_used

@@ -50,7 +50,9 @@ const useAuthStore = create((set) => ({
   login: (user, token, refreshToken) => {
     // Save to sessionStorage
     sessionStorage.setItem('token', token);
-    sessionStorage.setItem('refreshToken', refreshToken);
+    if (refreshToken) {
+      sessionStorage.setItem('refreshToken', refreshToken);
+    }
     sessionStorage.setItem('user', JSON.stringify(user));
 
     const roles = user?.roles?.map(r => r.startsWith('ROLE_') ? r : `ROLE_${r}`) || [];
@@ -60,7 +62,7 @@ const useAuthStore = create((set) => ({
     set({
       user,
       token,
-      refreshToken,
+      refreshToken: refreshToken || null,
       permissions,
       isAuthenticated: true,
     });
@@ -68,7 +70,17 @@ const useAuthStore = create((set) => ({
 
   setToken: (token) => {
     sessionStorage.setItem('token', token);
-    set({ token });
+    set({ token, isAuthenticated: !!token });
+  },
+
+  setTokens: (token, refreshToken) => {
+    if (token) sessionStorage.setItem('token', token);
+    if (refreshToken) sessionStorage.setItem('refreshToken', refreshToken);
+    set((state) => ({
+      token: token || state.token,
+      refreshToken: refreshToken || state.refreshToken,
+      isAuthenticated: !!(token || state.token)
+    }));
   },
 
   logout: () => {

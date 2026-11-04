@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.io.UnsupportedEncodingException;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -80,6 +81,40 @@ public class VNPayConfig {
             }
         }
         return hmacSHA512(vnp_HashSecret, sb.toString());
+    }
+
+    public boolean verifySignature(Map<String, String> fields) {
+        String vnpSecureHash = fields.get("vnp_SecureHash");
+        if (vnpSecureHash == null || vnpSecureHash.isBlank()) {
+            return false;
+        }
+
+        List<String> fieldNames = new ArrayList<>(fields.keySet());
+        fieldNames.remove("vnp_SecureHash");
+        fieldNames.remove("vnp_SecureHashType");
+        Collections.sort(fieldNames);
+
+        StringBuilder hashData = new StringBuilder();
+        Iterator<String> itr = fieldNames.iterator();
+        while (itr.hasNext()) {
+            String fieldName = itr.next();
+            String fieldValue = fields.get(fieldName);
+            if (fieldValue != null && !fieldValue.isEmpty()) {
+                try {
+                    hashData.append(fieldName);
+                    hashData.append('=');
+                    hashData.append(URLEncoder.encode(fieldValue, StandardCharsets.US_ASCII.toString()));
+                    if (itr.hasNext()) {
+                        hashData.append('&');
+                    }
+                } catch (UnsupportedEncodingException e) {
+                    return false;
+                }
+            }
+        }
+
+        String calculatedHash = hmacSHA512(vnp_HashSecret, hashData.toString());
+        return calculatedHash.equalsIgnoreCase(vnpSecureHash);
     }
 
     public static String hmacSHA512(final String key, final String data) {

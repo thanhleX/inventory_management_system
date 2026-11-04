@@ -21,12 +21,12 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/orders")
 @RequiredArgsConstructor
 @Tag(name = "Order", description = "Order management APIs for Customers")
-@PreAuthorize("hasAuthority('ROLE_CUSTOMER')")
 public class OrderController {
 
     private final OrderService orderService;
 
     @PostMapping
+    @PreAuthorize("hasAuthority('ROLE_CUSTOMER')")
     @Operation(summary = "Place a new order from cart")
     public ResponseEntity<ApiResponse<OrderResponse>> placeOrder(
             @AuthenticationPrincipal CustomUserDetails userDetails,
@@ -36,6 +36,7 @@ public class OrderController {
     }
 
     @GetMapping
+    @PreAuthorize("hasAuthority('ROLE_CUSTOMER')")
     @Operation(summary = "Get current user's order history")
     public ResponseEntity<ApiResponse<PageResponse<OrderResponse>>> getOrders(
             @AuthenticationPrincipal CustomUserDetails userDetails,
@@ -46,6 +47,7 @@ public class OrderController {
     }
 
     @GetMapping("/{id}")
+    @PreAuthorize("hasAuthority('ROLE_CUSTOMER')")
     @Operation(summary = "Get order details")
     public ResponseEntity<ApiResponse<OrderResponse>> getOrderById(
             @AuthenticationPrincipal CustomUserDetails userDetails,
@@ -55,6 +57,7 @@ public class OrderController {
     }
 
     @PutMapping("/{id}/cancel")
+    @PreAuthorize("hasAuthority('ROLE_CUSTOMER')")
     @Operation(summary = "Cancel a pending order")
     public ResponseEntity<ApiResponse<OrderResponse>> cancelOrder(
             @AuthenticationPrincipal CustomUserDetails userDetails,
@@ -64,7 +67,8 @@ public class OrderController {
     }
 
     @PostMapping("/{id}/confirm-payment")
-    @Operation(summary = "Confirm payment for an order")
+    @PreAuthorize("hasAnyAuthority('order:update', 'ROLE_ADMIN')")
+    @Operation(summary = "Confirm payment for an order (Admin/Staff only)")
     public ResponseEntity<ApiResponse<OrderResponse>> confirmPayment(
             @PathVariable Long id) {
         OrderResponse response = orderService.confirmPayment(id);

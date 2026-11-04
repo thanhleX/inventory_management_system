@@ -34,8 +34,12 @@ const authApi = {
     return axiosClient.post('/auth/logout');
   },
 
+  refreshToken: (refreshToken) => {
+    return axiosClient.post('/auth/refresh-token', { refreshToken });
+  },
+
   refresh: (refreshToken) => {
-    return axiosClient.post('/auth/refresh', { refreshToken });
+    return axiosClient.post('/auth/refresh-token', { refreshToken });
   },
 
   forgotPassword: (data) => {

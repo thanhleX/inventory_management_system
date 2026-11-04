@@ -4,6 +4,7 @@ import lombok.Data;
 
 @Data
 public class PaymentRequest {
+    private Long orderId;
     private long amount;
     private String orderInfo;
     private String bankCode;

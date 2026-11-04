@@ -40,7 +40,10 @@ public class SecurityConfig {
             "/v3/api-docs/**",
             "/swagger-ui/**",
             "/swagger-ui.html",
-            "/ws/**" // ✅ thêm websocket luôn
+            "/ws/**",
+            "/api/vnpay/vnpay-ipn",
+            "/api/vnpay/payment-return",
+            "/api/vnpay/health"
     };
 
     private final String[] PUBLIC_GET = {
