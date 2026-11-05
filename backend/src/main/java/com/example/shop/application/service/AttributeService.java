@@ -12,7 +12,10 @@ import com.example.shop.domain.exception.ErrorCode;
 import com.example.shop.domain.repository.AttributeRepository;
 import com.example.shop.domain.repository.AttributeValueRepository;
 import com.example.shop.domain.repository.CategoryRepository;
+import com.example.shop.infrastructure.config.CacheConfig;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,6 +30,7 @@ public class AttributeService {
     private final CategoryRepository categoryRepository;
     private final AttributeMapper attributeMapper;
 
+    @Cacheable(value = CacheConfig.CACHE_ATTRIBUTES, key = "'all'")
     @Transactional(readOnly = true)
     public List<AttributeResponse> getAllAttributes() {
         return attributeRepository.findAll().stream()
@@ -34,15 +38,17 @@ public class AttributeService {
                 .toList();
     }
 
+    @CacheEvict(value = CacheConfig.CACHE_ATTRIBUTES, allEntries = true)
     @Transactional
     public AttributeResponse createAttribute(AttributeRequest request) {
         if (attributeRepository.findByName(request.getName()).isPresent()) {
-            throw new AppException(ErrorCode.UNCATEGORIZED_EXCEPTION); // Cần định nghĩa ErrorCode cụ thể hơn sau
+            throw new AppException(ErrorCode.UNCATEGORIZED_EXCEPTION);
         }
         Attribute attribute = attributeMapper.toAttribute(request);
         return attributeMapper.toAttributeResponse(attributeRepository.save(attribute));
     }
 
+    @CacheEvict(value = CacheConfig.CACHE_ATTRIBUTES, allEntries = true)
     @Transactional
     public AttributeValueResponse addAttributeValue(AttributeValueRequest request) {
         Attribute attribute = attributeRepository.findById(request.getAttributeId())
@@ -54,6 +60,7 @@ public class AttributeService {
         return attributeMapper.toAttributeValueResponse(attributeValueRepository.save(attributeValue));
     }
 
+    @CacheEvict(value = CacheConfig.CACHE_ATTRIBUTES, allEntries = true)
     @Transactional
     public void assignAttributeToCategory(Long categoryId, Long attributeId) {
         var category = categoryRepository.findById(categoryId)
@@ -67,6 +74,7 @@ public class AttributeService {
         }
     }
 
+    @CacheEvict(value = CacheConfig.CACHE_ATTRIBUTES, allEntries = true)
     @Transactional
     public void removeAttributeFromCategory(Long categoryId, Long attributeId) {
         var category = categoryRepository.findById(categoryId)
@@ -78,6 +86,7 @@ public class AttributeService {
         categoryRepository.save(category);
     }
 
+    @CacheEvict(value = CacheConfig.CACHE_ATTRIBUTES, allEntries = true)
     @Transactional
     public AttributeResponse updateAttribute(Long id, AttributeRequest request) {
         Attribute attribute = attributeRepository.findById(id)
@@ -90,6 +99,7 @@ public class AttributeService {
         return attributeMapper.toAttributeResponse(attributeRepository.save(attribute));
     }
 
+    @CacheEvict(value = CacheConfig.CACHE_ATTRIBUTES, allEntries = true)
     @Transactional
     public void deleteAttribute(Long id) {
         if (!attributeRepository.existsById(id)) {
@@ -98,6 +108,7 @@ public class AttributeService {
         attributeRepository.deleteById(id);
     }
 
+    @CacheEvict(value = CacheConfig.CACHE_ATTRIBUTES, allEntries = true)
     @Transactional
     public void deleteAttributeValue(Long valueId) {
         if (!attributeValueRepository.existsById(valueId)) {

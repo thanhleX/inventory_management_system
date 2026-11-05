@@ -93,9 +93,11 @@ public class OrderService {
         order = orderRepository.save(order);
 
         for (CartItem cartItem : cartItems) {
-            ProductVariant variant = cartItem.getProductVariant();
+            // Pessimistic Lock trên t?ng variant d? ngan ch?n overselling (race conditions)
+            ProductVariant variant = productVariantRepository.findByIdWithLock(cartItem.getProductVariant().getId())
+                    .orElseThrow(() -> new AppException(ErrorCode.PRODUCT_NOT_FOUND));
             
-            if (!variant.getProduct().getIsActive()) {
+            if (!Boolean.TRUE.equals(variant.getProduct().getIsActive())) {
                 throw new AppException(ErrorCode.PRODUCT_DISABLED);
             }
 
@@ -128,7 +130,7 @@ public class OrderService {
         // Handle Voucher
         BigDecimal discountAmount = BigDecimal.ZERO;
         if (request.getVoucherCode() != null && !request.getVoucherCode().isBlank()) {
-            Voucher voucher = voucherService.validateVoucher(request.getVoucherCode(), userId,
+            Voucher voucher = voucherService.validateVoucherForCheckout(request.getVoucherCode(), userId,
                     totalAmount.doubleValue());
             Double discountDbl = voucherService.calculateDiscount(voucher, totalAmount.doubleValue());
             discountAmount = BigDecimal.valueOf(discountDbl);

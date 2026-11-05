@@ -7,8 +7,11 @@ import com.example.shop.domain.entity.Category;
 import com.example.shop.domain.exception.AppException;
 import com.example.shop.domain.exception.ErrorCode;
 import com.example.shop.domain.repository.CategoryRepository;
+import com.example.shop.infrastructure.config.CacheConfig;
 import com.example.shop.infrastructure.utils.SlugUtils;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,6 +24,7 @@ public class CategoryService {
     private final CategoryRepository categoryRepository;
     private final CategoryMapper categoryMapper;
 
+    @Cacheable(value = CacheConfig.CACHE_CATEGORIES, key = "'tree_' + #activeOnly")
     @Transactional(readOnly = true)
     public List<CategoryResponse> getCategoryTree(Boolean activeOnly) {
         List<Category> rootCategories;
@@ -37,6 +41,7 @@ public class CategoryService {
         }
     }
 
+    @Cacheable(value = CacheConfig.CACHE_CATEGORIES, key = "'all_' + #activeOnly")
     @Transactional(readOnly = true)
     public List<CategoryResponse> getAllCategories(Boolean activeOnly) {
         List<Category> categories;
@@ -74,6 +79,7 @@ public class CategoryService {
         return categoryMapper.toCategoryResponse(category);
     }
 
+    @CacheEvict(value = CacheConfig.CACHE_CATEGORIES, allEntries = true)
     @Transactional
     public CategoryResponse createCategory(CategoryRequest request) {
         String slug = SlugUtils.toSlug(request.getName());
@@ -99,6 +105,7 @@ public class CategoryService {
         return categoryMapper.toCategoryResponse(categoryRepository.save(category));
     }
 
+    @CacheEvict(value = CacheConfig.CACHE_CATEGORIES, allEntries = true)
     @Transactional
     public CategoryResponse updateCategory(Long id, CategoryRequest request) {
         Category category = categoryRepository.findById(id)
@@ -134,6 +141,7 @@ public class CategoryService {
         return categoryMapper.toCategoryResponse(categoryRepository.save(category));
     }
 
+    @CacheEvict(value = CacheConfig.CACHE_CATEGORIES, allEntries = true)
     @Transactional
     public void deleteCategory(Long id) {
         Category category = categoryRepository.findById(id)

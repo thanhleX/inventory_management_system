@@ -48,7 +48,6 @@ public class VoucherService {
         Voucher voucher = voucherRepository.findById(id)
                 .orElseThrow(() -> new AppException(ErrorCode.VOUCHER_NOT_FOUND));
         
-        // Manual mapping to update existing entity
         voucher.setCode(request.getCode());
         voucher.setType(request.getType());
         voucher.setValue(request.getValue());
@@ -86,10 +85,29 @@ public class VoucherService {
         voucherRepository.delete(voucher);
     }
 
+    /**
+     * Dùng cho xem trước / kiểm tra voucher (Read-only, không khóa dữ liệu).
+     */
+    @Transactional(readOnly = true)
     public Voucher validateVoucher(String code, Long userId, Double orderValue) {
         Voucher voucher = voucherRepository.findByCode(code)
                 .orElseThrow(() -> new AppException(ErrorCode.VOUCHER_NOT_FOUND));
 
+        return checkVoucherEligibility(voucher, userId, orderValue);
+    }
+
+    /**
+     * Dùng cho Checkout / Đặt hàng (Pessimistic Lock để chống lạm dụng voucher đồng thời).
+     */
+    @Transactional
+    public Voucher validateVoucherForCheckout(String code, Long userId, Double orderValue) {
+        Voucher voucher = voucherRepository.findByCodeWithLock(code)
+                .orElseThrow(() -> new AppException(ErrorCode.VOUCHER_NOT_FOUND));
+
+        return checkVoucherEligibility(voucher, userId, orderValue);
+    }
+
+    private Voucher checkVoucherEligibility(Voucher voucher, Long userId, Double orderValue) {
         if (voucher.getStatus() != VoucherStatus.ACTIVE) {
             throw new AppException(ErrorCode.VOUCHER_INACTIVE);
         }

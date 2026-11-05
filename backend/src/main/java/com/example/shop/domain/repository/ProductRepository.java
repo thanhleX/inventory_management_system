@@ -1,5 +1,6 @@
 package com.example.shop.domain.repository;
 
+import com.example.shop.application.dto.response.PriceRangeProjection;
 import com.example.shop.domain.entity.Product;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -97,7 +98,6 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
                 )
         ) AS count_table
         """,
-
                 nativeQuery = true
         )
         Page<Product> findByFilters(
@@ -114,20 +114,46 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
         );
 
         @Query(value = """
-        SELECT MIN(v.price)
+        SELECT MIN(v.price) AS minPrice, MAX(v.price) AS maxPrice
         FROM product_variants v
         JOIN products p ON v.product_id = p.id
-
         WHERE
             (:keyword IS NULL OR :keyword = ''
              OR LOWER(p.name) LIKE LOWER(CONCAT('%', :keyword, '%'))
              OR LOWER(p.description) LIKE LOWER(CONCAT('%', :keyword, '%'))
              OR EXISTS (SELECT 1 FROM product_variants v_sku WHERE v_sku.product_id = p.id AND LOWER(v_sku.sku) LIKE LOWER(CONCAT('%', :keyword, '%'))))
-
         AND (:hasCategoryIds = false OR p.category_id IN (:categoryIds))
-
         AND (:isActive IS NULL OR p.is_active = :isActive)
+        AND (:hasAttributeValueIds = false OR EXISTS (
+            SELECT 1
+            FROM variant_values vv
+            WHERE vv.variant_id = v.id
+              AND vv.attribute_value_id IN (:attributeValueIds)
+            GROUP BY vv.variant_id
+            HAVING COUNT(DISTINCT vv.attribute_value_id) = :attrCount
+        ))
+        """, nativeQuery = true)
+        PriceRangeProjection findPriceRangeByFilters(
+                @Param("keyword") String keyword,
+                @Param("hasCategoryIds") boolean hasCategoryIds,
+                @Param("categoryIds") List<Long> categoryIds,
+                @Param("isActive") Boolean isActive,
+                @Param("hasAttributeValueIds") boolean hasAttributeValueIds,
+                @Param("attributeValueIds") List<Long> attributeValueIds,
+                @Param("attrCount") Long attrCount
+        );
 
+        @Query(value = """
+        SELECT MIN(v.price)
+        FROM product_variants v
+        JOIN products p ON v.product_id = p.id
+        WHERE
+            (:keyword IS NULL OR :keyword = ''
+             OR LOWER(p.name) LIKE LOWER(CONCAT('%', :keyword, '%'))
+             OR LOWER(p.description) LIKE LOWER(CONCAT('%', :keyword, '%'))
+             OR EXISTS (SELECT 1 FROM product_variants v_sku WHERE v_sku.product_id = p.id AND LOWER(v_sku.sku) LIKE LOWER(CONCAT('%', :keyword, '%'))))
+        AND (:hasCategoryIds = false OR p.category_id IN (:categoryIds))
+        AND (:isActive IS NULL OR p.is_active = :isActive)
         AND (:hasAttributeValueIds = false OR EXISTS (
             SELECT 1
             FROM variant_values vv
@@ -151,17 +177,13 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
         SELECT MAX(v.price)
         FROM product_variants v
         JOIN products p ON v.product_id = p.id
-
         WHERE
             (:keyword IS NULL OR :keyword = ''
              OR LOWER(p.name) LIKE LOWER(CONCAT('%', :keyword, '%'))
              OR LOWER(p.description) LIKE LOWER(CONCAT('%', :keyword, '%'))
              OR EXISTS (SELECT 1 FROM product_variants v_sku WHERE v_sku.product_id = p.id AND LOWER(v_sku.sku) LIKE LOWER(CONCAT('%', :keyword, '%'))))
-
         AND (:hasCategoryIds = false OR p.category_id IN (:categoryIds))
-
         AND (:isActive IS NULL OR p.is_active = :isActive)
-
         AND (:hasAttributeValueIds = false OR EXISTS (
             SELECT 1
             FROM variant_values vv

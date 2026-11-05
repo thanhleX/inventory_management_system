@@ -13,7 +13,6 @@ import java.time.LocalDateTime;
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
-
 public class Voucher extends BaseAuditEntity {
 
     @Column(unique = true, nullable = false, length = 50)

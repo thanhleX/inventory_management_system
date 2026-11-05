@@ -4,6 +4,7 @@ import com.example.shop.application.dto.common.PageResponse;
 import com.example.shop.application.dto.request.ImageRequest;
 import com.example.shop.application.dto.request.ProductRequest;
 import com.example.shop.application.dto.request.VariantRequest;
+import com.example.shop.application.dto.response.PriceRangeProjection;
 import com.example.shop.application.dto.response.ProductResponse;
 import com.example.shop.application.mapper.ProductMapper;
 import com.example.shop.domain.entity.Category;
@@ -14,8 +15,11 @@ import com.example.shop.domain.exception.AppException;
 import com.example.shop.domain.exception.ErrorCode;
 import com.example.shop.domain.repository.CategoryRepository;
 import com.example.shop.domain.repository.ProductRepository;
+import com.example.shop.infrastructure.config.CacheConfig;
 import com.example.shop.infrastructure.utils.SlugUtils;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -59,19 +63,23 @@ public class ProductService {
                 attrCount,
                 pageable);
 
-        BigDecimal dynamicMin = productRepository.findMinPriceByFilters(
-                keyword, 
-                hasCategoryIds, finalCategoryIds, 
-                isActive, 
-                hasAttributeValueIds, finalAttrIds, 
-                attrCount);
-        
-        BigDecimal dynamicMax = productRepository.findMaxPriceByFilters(
-                keyword, 
-                hasCategoryIds, finalCategoryIds, 
-                isActive, 
-                hasAttributeValueIds, finalAttrIds, 
-                attrCount);
+        BigDecimal dynamicMin = minPrice;
+        BigDecimal dynamicMax = maxPrice;
+
+        // Tối ưu hóa: Gộp 2 câu query tính min/max price thành 1 câu query duy nhất
+        // và chỉ cần query khi client chưa chỉ định khoảng giá cụ thể
+        if (dynamicMin == null || dynamicMax == null) {
+            PriceRangeProjection range = productRepository.findPriceRangeByFilters(
+                    keyword, 
+                    hasCategoryIds, finalCategoryIds, 
+                    isActive, 
+                    hasAttributeValueIds, finalAttrIds, 
+                    attrCount);
+            if (range != null) {
+                if (dynamicMin == null) dynamicMin = range.getMinPrice();
+                if (dynamicMax == null) dynamicMax = range.getMaxPrice();
+            }
+        }
 
         PageResponse<ProductResponse> response = PageResponse.of(
                 productPage.map(productMapper::toProductResponse));
@@ -104,6 +112,7 @@ public class ProductService {
         return productMapper.toProductResponse(product);
     }
 
+    @Cacheable(value = CacheConfig.CACHE_FEATURED_PRODUCTS, key = "'featured'")
     @Transactional(readOnly = true)
     public List<ProductResponse> getFeaturedProducts() {
         return productRepository.findFeaturedProducts().stream()
@@ -118,6 +127,7 @@ public class ProductService {
         return productMapper.toProductResponse(product);
     }
 
+    @CacheEvict(value = CacheConfig.CACHE_FEATURED_PRODUCTS, allEntries = true)
     @Transactional
     public ProductResponse createProduct(ProductRequest request) {
         String slug = SlugUtils.toSlug(request.getName());
@@ -143,7 +153,6 @@ public class ProductService {
         }
 
         if (request.getVariants() != null && !request.getVariants().isEmpty()) {
-            // Case 1: Multiple variants provided
             for (VariantRequest vRequest : request.getVariants()) {
                 ProductVariant variant = productMapper.toVariant(vRequest);
                 variant.setProduct(product);
@@ -153,7 +162,6 @@ public class ProductService {
                 product.getVariants().add(variant);
             }
         } else if (request.getSku() != null && request.getPrice() != null && request.getQuantity() != null) {
-            // Case 2: Simple product (No variants list, use top-level fields)
             ProductVariant defaultVariant = new ProductVariant();
             defaultVariant.setSku(request.getSku());
             defaultVariant.setPrice(request.getPrice());
@@ -180,6 +188,7 @@ public class ProductService {
         return productMapper.toProductResponse(productRepository.save(product));
     }
 
+    @CacheEvict(value = CacheConfig.CACHE_FEATURED_PRODUCTS, allEntries = true)
     @Transactional
     public ProductResponse updateProduct(Long id, ProductRequest request) {
         Product product = productRepository.findById(id)
@@ -241,7 +250,6 @@ public class ProductService {
             existingVariants.clear();
             existingVariants.addAll(newVariants);
         } else if (request.getSku() != null && request.getPrice() != null && request.getQuantity() != null) {
-            // Update as Simple Product (keep only one default variant)
             product.getVariants().clear();
             ProductVariant defaultVariant = new ProductVariant();
             defaultVariant.setSku(request.getSku());
@@ -254,7 +262,7 @@ public class ProductService {
             product.getVariants().clear();
         }
 
-        // Update images (simplified: clear and re-add)
+        // Update images
         product.getImages().clear();
         if (request.getImages() != null) {
             for (ImageRequest iRequest : request.getImages()) {
@@ -283,6 +291,7 @@ public class ProductService {
         }
     }
 
+    @CacheEvict(value = CacheConfig.CACHE_FEATURED_PRODUCTS, allEntries = true)
     @Transactional
     public void deleteProduct(Long id) {
         Product product = productRepository.findById(id)
