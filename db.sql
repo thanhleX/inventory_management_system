@@ -1,4 +1,4 @@
--- ============================================================
+﻿-- ============================================================
 -- DATABASE: shop_db
 -- Đồng bộ hoàn toàn với Java Entity (Spring Boot / JPA)
 -- Cập nhật: 2026-05-01
@@ -172,6 +172,7 @@ CREATE TABLE vouchers (
   usage_limit INT,
   usage_per_user INT DEFAULT 1,
   status ENUM('ACTIVE', 'INACTIVE') NOT NULL DEFAULT 'ACTIVE',
+  version BIGINT DEFAULT 0,  -- Optimistic Locking
   created_at DATETIME(6),
   updated_at DATETIME(6),
   INDEX idx_voucher_code (code),

@@ -2,6 +2,14 @@ server:
   port: ${SERVER_PORT:9090}
 
 spring:
+  cache:
+    type: ${CACHE_TYPE:simple}          # Mặc định 'simple' (in-memory) cho local dev, đổi thành 'redis' cho production
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 2000
   servlet:
     multipart:
       max-file-size: 5MB
