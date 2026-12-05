@@ -6,6 +6,10 @@ const adminApi = {
     return axiosClient.get('/admin/dashboard');
   },
 
+  exportRevenue: () => {
+    return axiosClient.get('/admin/dashboard/export-revenue', { responseType: 'blob' });
+  },
+
   // Quản lý Users
   getUsers: (params) => {
     return axiosClient.get('/admin/users', { params });

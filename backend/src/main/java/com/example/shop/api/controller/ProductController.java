@@ -4,6 +4,7 @@ import com.example.shop.application.dto.common.ApiResponse;
 import com.example.shop.application.dto.common.PageResponse;
 import com.example.shop.application.dto.request.ProductRequest;
 import com.example.shop.application.dto.response.ProductResponse;
+import com.example.shop.application.dto.response.ProductSuggestionResponse;
 import com.example.shop.application.service.ProductService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -57,6 +58,13 @@ public class ProductController {
     @GetMapping("/products/slug/{slug}")
     public ResponseEntity<ApiResponse<ProductResponse>> getProductBySlug(@PathVariable String slug) {
         return ResponseEntity.ok(ApiResponse.success(productService.getProductBySlug(slug), "Lấy thông tin sản phẩm thành công"));
+    }
+
+    @GetMapping("/products/suggestions")
+    public ResponseEntity<ApiResponse<List<ProductSuggestionResponse>>> getSuggestions(
+            @RequestParam String keyword,
+            @RequestParam(defaultValue = "5") int limit) {
+        return ResponseEntity.ok(ApiResponse.success(productService.getSuggestions(keyword, limit), "Lấy gợi ý tìm kiếm thành công"));
     }
 
     @PostMapping("/admin/products")

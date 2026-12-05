@@ -1,10 +1,11 @@
 import { useState, useEffect } from 'react';
-import { Row, Col, Typography, message, Card, Segmented, Space } from 'antd';
+import { Row, Col, Typography, message, Card, Segmented, Space, Button } from 'antd';
 import {
   ShoppingCartOutlined,
   DollarCircleOutlined,
   UserOutlined,
-  SkinOutlined
+  SkinOutlined,
+  FileExcelOutlined
 } from '@ant-design/icons';
 import {
   BarChart,
@@ -25,6 +26,29 @@ const DashboardPage = () => {
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [revenueType, setRevenueType] = useState('Week'); // 'Week' or 'Month'
+  const [exporting, setExporting] = useState(false);
+
+  const handleExportExcel = async () => {
+    setExporting(true);
+    try {
+      const response = await adminApi.exportRevenue();
+      const blob = new Blob([response.data || response], { type: 'text/csv;charset=utf-8;' });
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `Bao_Cao_Doanh_Thu_VietTech_${new Date().toISOString().slice(0, 10)}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      link.parentNode.removeChild(link);
+      window.URL.revokeObjectURL(url);
+      message.success('Đã xuất báo cáo doanh thu Excel thành công!');
+    } catch (err) {
+      console.error('Export error:', err);
+      message.error('Không thể xuất báo cáo lúc này');
+    } finally {
+      setExporting(false);
+    }
+  };
 
   useEffect(() => {
     const fetchStats = async () => {
@@ -63,7 +87,18 @@ const DashboardPage = () => {
 
   return (
     <div style={{ padding: '24px' }}>
-      <Title level={2} style={{ marginBottom: 24 }}>Tổng quan hệ thống</Title>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
+        <Title level={2} style={{ margin: 0 }}>Tổng quan hệ thống</Title>
+        <Button
+          type="primary"
+          icon={<FileExcelOutlined />}
+          loading={exporting}
+          onClick={handleExportExcel}
+          style={{ background: '#52c41a', borderColor: '#52c41a', borderRadius: 6 }}
+        >
+          Xuất báo cáo Excel
+        </Button>
+      </div>
 
       <Row gutter={[24, 24]}>
         <Col xs={24} sm={12} lg={6}>

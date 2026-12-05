@@ -215,4 +215,15 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
         LIMIT 4
         """, nativeQuery = true)
         List<Product> findFeaturedProducts();
+
+        @Query(value = """
+        SELECT p.*
+        FROM products p
+        WHERE p.is_active = true
+          AND (LOWER(p.name) LIKE LOWER(CONCAT('%', :keyword, '%'))
+               OR EXISTS (SELECT 1 FROM product_variants pv WHERE pv.product_id = p.id AND LOWER(pv.sku) LIKE LOWER(CONCAT('%', :keyword, '%'))))
+        ORDER BY p.review_count DESC, p.id DESC
+        LIMIT :limit
+        """, nativeQuery = true)
+        List<Product> findTopSuggestions(@Param("keyword") String keyword, @Param("limit") int limit);
 }

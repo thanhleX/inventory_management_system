@@ -146,6 +146,11 @@ public class ReviewService {
     }
 
     private ReviewResponse mapToResponse(ProductReview review) {
+        boolean isVerified = orderItemRepository.existsByUserIdAndProductIdAndOrderStatusIn(
+                review.getUser().getId(),
+                review.getProduct().getId(),
+                List.of(OrderStatus.COMPLETED));
+
         return ReviewResponse.builder()
                 .id(review.getId())
                 .userId(review.getUser().getId())
@@ -155,6 +160,7 @@ public class ReviewService {
                 .rating(review.getRating())
                 .comment(review.getComment())
                 .status(review.getStatus().name())
+                .isVerifiedPurchase(isVerified)
                 .createdAt(review.getCreatedAt())
                 .build();
     }

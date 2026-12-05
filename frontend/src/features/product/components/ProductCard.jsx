@@ -1,14 +1,33 @@
 import { useState, useMemo } from 'react';
-import { Card, Typography, Tag, Button, Radio, Space, Tooltip } from 'antd';
-import { ShoppingCartOutlined, EyeOutlined } from '@ant-design/icons';
+import { Card, Typography, Tag, Button, Radio, Space, Tooltip, message } from 'antd';
+import { ShoppingCartOutlined, EyeOutlined, HeartOutlined, HeartFilled } from '@ant-design/icons';
 import { Link, useNavigate } from 'react-router-dom';
 import { useCart } from '../../../hooks/useCart';
+import useWishlistStore from '../../../store/wishlistStore';
+import useAuthStore from '../../../store/authStore';
 
 const { Text } = Typography;
 
 const ProductCard = ({ product }) => {
   const { addToCart } = useCart();
   const navigate = useNavigate();
+  const { wishlistIds, toggleWishlist } = useWishlistStore();
+  const { isAuthenticated } = useAuthStore();
+  const isFav = wishlistIds.includes(product.id);
+
+  const handleToggleWishlist = async (e) => {
+    e.stopPropagation();
+    if (!isAuthenticated) {
+      message.warning('Vui lòng đăng nhập để lưu sản phẩm yêu thích!');
+      return;
+    }
+    try {
+      const added = await toggleWishlist(product.id);
+      message.success(added ? 'Đã thêm vào danh sách yêu thích' : 'Đã xóa khỏi danh sách yêu thích');
+    } catch (err) {
+      message.error('Không thể cập nhật danh sách yêu thích');
+    }
+  };
 
   // --- Logic Variant ---
 
@@ -140,6 +159,38 @@ const ProductCard = ({ product }) => {
               transition: 'transform 0.4s ease'
             }}
           />
+
+          <Tooltip title={isFav ? "Bỏ yêu thích" : "Yêu thích sản phẩm"}>
+            <button
+              type="button"
+              onClick={handleToggleWishlist}
+              style={{
+                position: 'absolute',
+                top: 10,
+                right: 10,
+                width: 34,
+                height: 34,
+                borderRadius: '50%',
+                background: 'rgba(255, 255, 255, 0.92)',
+                border: '1px solid rgba(0,0,0,0.06)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer',
+                boxShadow: '0 2px 8px rgba(0,0,0,0.1)',
+                zIndex: 2,
+                transition: 'all 0.2s ease',
+              }}
+              onMouseEnter={(e) => (e.currentTarget.style.transform = 'scale(1.12)')}
+              onMouseLeave={(e) => (e.currentTarget.style.transform = 'scale(1)')}
+            >
+              {isFav ? (
+                <HeartFilled style={{ color: '#ff4d4f', fontSize: 18 }} />
+              ) : (
+                <HeartOutlined style={{ color: '#8c8c8c', fontSize: 18 }} />
+              )}
+            </button>
+          </Tooltip>
         </div>
       }
     >

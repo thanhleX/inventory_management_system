@@ -17,6 +17,10 @@ const productApi = {
     return axiosClient.get(`/products/slug/${slug}`);
   },
 
+  getSuggestions(keyword, limit = 5) {
+    return axiosClient.get('/products/suggestions', { params: { keyword, limit } });
+  },
+
 
   // Admin methods
   create: (data) => {

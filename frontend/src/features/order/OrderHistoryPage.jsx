@@ -14,10 +14,11 @@ import {
   Popconfirm,
   Tabs
 } from 'antd';
-import { EyeOutlined } from '@ant-design/icons';
+import { EyeOutlined, FilePdfOutlined } from '@ant-design/icons';
 import { useOrders } from '../../hooks/useOrders';
 import orderApi from '../../api/orderApi';
 import paymentServiceApi from '../../api/paymentServiceApi';
+import OrderInvoiceModal from '../../components/common/OrderInvoiceModal';
 import dayjs from 'dayjs';
 
 const { Title, Text } = Typography;
@@ -45,6 +46,7 @@ const OrderHistoryPage = () => {
 
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [open, setOpen] = useState(false);
+  const [invoiceOpen, setInvoiceOpen] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
   const [filterStatus, setFilterStatus] = useState('ALL');
 
@@ -75,6 +77,7 @@ const OrderHistoryPage = () => {
   const handlePayNow = async (order) => {
     try {
       const paymentRes = await paymentServiceApi.createUrl({
+        orderId: order.id,
         amount: order.finalAmount,
         orderInfo: `Thanh toan don hang #${order.id}`,
         bankCode: "",
@@ -215,6 +218,13 @@ const OrderHistoryPage = () => {
           <Button key="close" onClick={() => setOpen(false)}>
             Đóng
           </Button>,
+          <Button
+            key="invoice"
+            icon={<FilePdfOutlined />}
+            onClick={() => setInvoiceOpen(true)}
+          >
+            Xuất hóa đơn (PDF)
+          </Button>,
           (selectedOrder?.status === 'PENDING' || selectedOrder?.status === 'AWAIT_PAYMENT') && (
             <Popconfirm
               key="cancel"
@@ -335,6 +345,12 @@ const OrderHistoryPage = () => {
           </>
         )}
       </Modal>
+
+      <OrderInvoiceModal
+        order={selectedOrder}
+        open={invoiceOpen}
+        onClose={() => setInvoiceOpen(false)}
+      />
     </div>
   );
 };

@@ -15,5 +15,6 @@ public class ReviewResponse {
     private Integer rating;
     private String comment;
     private String status;
+    private Boolean isVerifiedPurchase;
     private LocalDateTime createdAt;
 }

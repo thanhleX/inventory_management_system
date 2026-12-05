@@ -1,15 +1,18 @@
-import { Layout, Menu, Button, Dropdown, Badge, Avatar, List, Typography, FloatButton, Input, Space } from 'antd';
-import { ShoppingCartOutlined, UserOutlined, LogoutOutlined, HomeOutlined, AppstoreOutlined, BellOutlined, SearchOutlined } from '@ant-design/icons';
+import { Layout, Menu, Button, Dropdown, Badge, Avatar, List, Typography, FloatButton, Input, Space, AutoComplete, Tag } from 'antd';
+import { ShoppingCartOutlined, UserOutlined, LogoutOutlined, HomeOutlined, AppstoreOutlined, BellOutlined, SearchOutlined, HeartOutlined } from '@ant-design/icons';
 import { Outlet, Link, useNavigate } from 'react-router-dom';
 import { useEffect, useState, useMemo } from 'react';
 import useAuthStore from '../../store/authStore';
 import useNotificationStore from '../../store/notificationStore';
+import useWishlistStore from '../../store/wishlistStore';
 import { useAuth } from '../../hooks/useAuth';
 import { useWebSocket } from '../../hooks/useWebSocket';
 import notificationApi from '../../api/notificationApi';
 import categoryApi from '../../api/categoryApi';
+import productApi from '../../api/productApi';
 import { useCart } from '../../hooks/useCart';
 import AppFooter from './AppFooter';
+import { ConfigProvider } from 'antd';
 
 const { Header, Content } = Layout;
 const { Text } = Typography;
@@ -22,11 +25,13 @@ const CustomerLayout = () => {
   // Connect WebSocket & bind store
   useWebSocket();
   const { notifications, unreadCount, setNotifications, markAsRead } = useNotificationStore();
+  const { wishlistIds, fetchWishlistIds } = useWishlistStore();
 
   const { cartCount } = useCart();
 
   useEffect(() => {
     if (isAuthenticated) {
+      fetchWishlistIds();
       notificationApi.getNotifications({ size: 10 })
         .then(res => {
           const data = res.data || res;
@@ -34,7 +39,7 @@ const CustomerLayout = () => {
         })
         .catch(err => console.error("Could not fetch initial notifications", err));
     }
-  }, [isAuthenticated, setNotifications]);
+  }, [isAuthenticated, setNotifications, fetchWishlistIds]);
 
   const handleNotificationClick = async (notif) => {
     if (!notif.isRead) {
@@ -178,16 +183,125 @@ const CustomerLayout = () => {
     );
   };
 
+  const [searchValue, setSearchValue] = useState('');
+  const [suggestions, setSuggestions] = useState([]);
+  const [searching, setSearching] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+
+  useEffect(() => {
+    if (!searchValue || searchValue.trim().length < 2) {
+      setSuggestions([]);
+      setSearching(false);
+      return;
+    }
+
+    const timer = setTimeout(async () => {
+      setSearching(true);
+      try {
+        const res = await productApi.getSuggestions(searchValue.trim(), 5);
+        const data = res.data?.data || res.data || [];
+        setSuggestions(data);
+      } catch (err) {
+        setSuggestions([]);
+      } finally {
+        setSearching(false);
+      }
+    }, 300);
+
+    return () => clearTimeout(timer);
+  }, [searchValue]);
+
   const handleSearch = (value) => {
-    if (value.trim()) {
-      navigate(`/products?q=${encodeURIComponent(value.trim())}`);
+    setSearchOpen(false);
+    const q = (typeof value === 'string' ? value : searchValue).trim();
+    if (q) {
+      navigate(`/products?q=${encodeURIComponent(q)}`);
     } else {
       navigate('/products');
     }
   };
 
+  const handleSelectSuggestion = (val, option) => {
+    setSearchOpen(false);
+    if (option.key === 'view_all') {
+      handleSearch(searchValue);
+    } else {
+      const selected = suggestions.find((p) => String(p.id) === String(option.key));
+      if (selected) {
+        navigate(`/products/slug/${selected.slug}`);
+      } else {
+        handleSearch(val);
+      }
+    }
+  };
+
+  const searchOptions = useMemo(() => {
+    if (!searchValue || searchValue.trim().length < 2) return [];
+
+    const items = suggestions.map((p) => ({
+      value: p.name,
+      key: String(p.id),
+      label: (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 12,
+            padding: '4px 0',
+            cursor: 'pointer',
+          }}
+        >
+          <img
+            src={p.mainImageUrl || '/favicon.svg'}
+            alt={p.name}
+            style={{ width: 40, height: 40, objectFit: 'cover', borderRadius: 6, border: '1px solid #f0f0f0', flexShrink: 0 }}
+          />
+          <div style={{ flex: 1, minWidth: 0, textAlign: 'left' }}>
+            <div style={{ fontWeight: 500, color: '#262626', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {p.name}
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 2 }}>
+              <span style={{ color: '#ff4d4f', fontWeight: 600, fontSize: 13 }}>
+                {Number(p.minPrice || 0).toLocaleString('vi-VN')} đ
+              </span>
+              {p.categoryName && (
+                <Tag color="blue" style={{ fontSize: 10, margin: 0, padding: '0 4px', lineHeight: '18px' }}>
+                  {p.categoryName}
+                </Tag>
+              )}
+            </div>
+          </div>
+        </div>
+      ),
+    }));
+
+    if (items.length > 0) {
+      items.push({
+        value: `__all__:${searchValue}`,
+        key: 'view_all',
+        label: (
+          <div
+            style={{
+              textAlign: 'center',
+              padding: '6px 0',
+              color: '#1890ff',
+              fontWeight: 500,
+              borderTop: '1px solid #f0f0f0',
+              cursor: 'pointer',
+            }}
+          >
+            Xem tất cả kết quả cho "{searchValue}" →
+          </div>
+        ),
+      });
+    }
+
+    return items;
+  }, [suggestions, searchValue]);
+
   const userMenuItems = [
     { key: 'profile', label: <Link to="/profile">Hồ sơ</Link>, icon: <UserOutlined /> },
+    { key: 'wishlist', label: <Link to="/wishlist">Sản phẩm yêu thích ({wishlistIds.length})</Link>, icon: <HeartOutlined /> },
     { type: 'divider' },
     { key: 'logout', label: 'Đăng xuất', icon: <LogoutOutlined />, onClick: logout },
   ];
@@ -273,15 +387,50 @@ const CustomerLayout = () => {
           </Button>
         </Dropdown>
 
-        {/* [SEARCH] */}
-        <div style={{ flex: 1, padding: '0 20px' }}>
-          <Input.Search
-            placeholder="Bạn cần tìm gì hôm nay?"
-            enterButton="Tìm kiếm"
-            size="large"
-            onSearch={handleSearch}
-            style={{ borderRadius: 8, overflow: 'hidden' }}
-          />
+        {/* [SEARCH AUTOCOMPLETE] */}
+        <div style={{ flex: 1, padding: '0 20px', maxWidth: 650, position: 'relative' }}>
+          <ConfigProvider
+            theme={{
+              token: {
+                controlOutline: 'transparent',
+                controlOutlineWidth: 0,
+                activeShadow: 'none',
+              },
+              components: {
+                Select: {
+                  activeOutlineColor: 'transparent',
+                  activeBorderColor: '#d9d9d9',
+                },
+                Input: {
+                  activeShadow: 'none',
+                  activeBorderColor: '#d9d9d9',
+                },
+              },
+            }}
+          >
+            <AutoComplete
+              popupMatchSelectWidth={true}
+              style={{ width: '100%' }}
+              options={searchOptions}
+              onSelect={handleSelectSuggestion}
+              open={searchOpen && searchOptions.length > 0}
+              onDropdownVisibleChange={setSearchOpen}
+            >
+              <Input.Search
+                placeholder="Bạn cần tìm gì hôm nay?"
+                enterButton="Tìm kiếm"
+                size="large"
+                value={searchValue}
+                onChange={(e) => {
+                  setSearchValue(e.target.value);
+                  setSearchOpen(true);
+                }}
+                onSearch={handleSearch}
+                loading={searching}
+                style={{ borderRadius: 8, overflow: 'hidden', padding: '12px' }}
+              />
+            </AutoComplete>
+          </ConfigProvider>
         </div>
 
         {/* [BLOG] & [OTHER] */}
@@ -320,6 +469,14 @@ const CustomerLayout = () => {
                 </Badge>
               </div>
             </Dropdown>
+          )}
+
+          {isAuthenticated && (
+            <Link to="/wishlist" style={{ display: 'flex', alignItems: 'center' }} title="Danh sách yêu thích">
+              <Badge count={wishlistIds.length} showZero size="small" offset={[2, 2]} color="#ff4d4f">
+                <HeartOutlined style={{ fontSize: 22, color: wishlistIds.length > 0 ? '#ff4d4f' : '#595959' }} />
+              </Badge>
+            </Link>
           )}
 
           {(!isAuthenticated || user?.roles?.some(r => r.name === 'ROLE_CUSTOMER' || r.name === 'CUSTOMER' || r === 'ROLE_CUSTOMER' || r === 'CUSTOMER')) && (

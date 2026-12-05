@@ -13,10 +13,11 @@ import {
   List,
   Avatar
 } from 'antd';
-import { EyeOutlined } from '@ant-design/icons';
+import { EyeOutlined, FilePdfOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import adminApi from '../../../api/adminApi';
 import usePermission from '../../../hooks/usePermission';
+import OrderInvoiceModal from '../../../components/common/OrderInvoiceModal';
 
 const { Title, Text } = Typography;
 const { Option } = Select;
@@ -49,6 +50,7 @@ const OrderManagePage = () => {
   const [filterStatus, setFilterStatus] = useState(null);
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [isModalVisible, setIsModalVisible] = useState(false);
+  const [invoiceOpen, setInvoiceOpen] = useState(false);
 
   const fetchOrders = useCallback(async (page = 1, pageSize = 10, status = filterStatus) => {
     setLoading(true);
@@ -219,8 +221,17 @@ const OrderManagePage = () => {
         onCancel={() => setIsModalVisible(false)}
         width={700}
         footer={[
-          <Button key="close" type="primary" onClick={() => setIsModalVisible(false)}>
+          <Button key="close" onClick={() => setIsModalVisible(false)}>
             Đóng
+          </Button>,
+          <Button
+            key="invoice"
+            type="primary"
+            icon={<FilePdfOutlined />}
+            onClick={() => setInvoiceOpen(true)}
+            style={{ background: '#52c41a', borderColor: '#52c41a' }}
+          >
+            Xuất hóa đơn (PDF)
           </Button>
         ]}
       >
@@ -319,6 +330,12 @@ const OrderManagePage = () => {
           </>
         )}
       </Modal>
+
+      <OrderInvoiceModal
+        order={selectedOrder}
+        open={invoiceOpen}
+        onClose={() => setInvoiceOpen(false)}
+      />
     </div>
   );
 };

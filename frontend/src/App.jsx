@@ -26,6 +26,7 @@ const CheckoutPage = lazy(() => import('./features/order/CheckoutPage'));
 const OrderSuccessPage = lazy(() => import('./features/order/OrderSuccessPage'));
 const PaymentReturnPage = lazy(() => import('./features/order/PaymentReturnPage'));
 const ProfilePage = lazy(() => import('./features/profile/ProfilePage'));
+const WishlistPage = lazy(() => import('./features/wishlist/WishlistPage'));
 const BlogListPage = lazy(() => import('./features/blog/BlogListPage'));
 const BlogDetailPage = lazy(() => import('./features/blog/BlogDetailPage'));
 
@@ -88,6 +89,7 @@ function AppContent() {
 
             <Route element={<ProtectedRoute />}>
               <Route path="profile" element={<ProfilePage />} />
+              <Route path="wishlist" element={<WishlistPage />} />
             </Route>
           </Route>
 

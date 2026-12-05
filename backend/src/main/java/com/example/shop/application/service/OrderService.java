@@ -469,8 +469,11 @@ public class OrderService {
         for (OrderItem item : items) {
             ProductVariant variant = item.getProductVariant();
             if (variant != null) {
-                variant.setQuantity(variant.getQuantity() + item.getQuantity());
-                productVariantRepository.save(variant);
+                // Khóa Pessimistic Lock trên từng biến thể để tránh race-condition khi hoàn trả tồn kho
+                ProductVariant lockedVariant = productVariantRepository.findByIdWithLock(variant.getId())
+                        .orElse(variant);
+                lockedVariant.setQuantity(lockedVariant.getQuantity() + item.getQuantity());
+                productVariantRepository.save(lockedVariant);
             }
         }
         voucherUsageRepository.findByOrderId(order.getId()).ifPresent(voucherUsageRepository::delete);

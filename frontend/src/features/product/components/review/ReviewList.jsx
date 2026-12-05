@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { List, Avatar, Rate, Typography, Button, message, Tooltip, Form, Input, Space } from 'antd';
-import { UserOutlined, WarningOutlined, EditOutlined, CloseOutlined, CheckOutlined } from '@ant-design/icons';
+import { List, Avatar, Rate, Typography, Button, message, Tooltip, Form, Input, Space, Tag } from 'antd';
+import { UserOutlined, WarningOutlined, EditOutlined, CloseOutlined, CheckOutlined, CheckCircleFilled } from '@ant-design/icons';
 import reviewApi from '../../../../api/reviewApi';
 import useAuthStore from '../../../../store/authStore';
 
@@ -134,8 +134,13 @@ const ReviewList = ({ productId, refreshKey, onReviewUpdate, ratingFilter }) => 
             <List.Item.Meta
               avatar={<Avatar icon={<UserOutlined />} style={{ backgroundColor: '#1890ff' }} />}
               title={
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                   <Text strong>{item.fullName || item.username}</Text>
+                  {item.isVerifiedPurchase && (
+                    <Tag color="success" icon={<CheckCircleFilled />} style={{ borderRadius: 10, fontSize: 11, padding: '0 8px' }}>
+                      Đã mua hàng
+                    </Tag>
+                  )}
                   {editingId !== item.id && <Rate disabled defaultValue={item.rating} style={{ fontSize: 14 }} />}
                 </div>
               }

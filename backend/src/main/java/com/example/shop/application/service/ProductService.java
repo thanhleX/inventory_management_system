@@ -6,6 +6,7 @@ import com.example.shop.application.dto.request.ProductRequest;
 import com.example.shop.application.dto.request.VariantRequest;
 import com.example.shop.application.dto.response.PriceRangeProjection;
 import com.example.shop.application.dto.response.ProductResponse;
+import com.example.shop.application.dto.response.ProductSuggestionResponse;
 import com.example.shop.application.mapper.ProductMapper;
 import com.example.shop.domain.entity.Category;
 import com.example.shop.domain.entity.Product;
@@ -27,7 +28,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 
 @Service
 @RequiredArgsConstructor
@@ -298,5 +301,37 @@ public class ProductService {
                 .orElseThrow(() -> new AppException(ErrorCode.PRODUCT_NOT_FOUND));
         product.setIsActive(false);
         productRepository.save(product);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ProductSuggestionResponse> getSuggestions(String keyword, int limit) {
+        if (keyword == null || keyword.trim().length() < 2) {
+            return Collections.emptyList();
+        }
+        int maxLimit = Math.min(Math.max(limit, 1), 10);
+        List<Product> products = productRepository.findTopSuggestions(keyword.trim(), maxLimit);
+        return products.stream().map(p -> {
+            BigDecimal minPrice = p.getVariants() != null ? p.getVariants().stream()
+                    .map(ProductVariant::getPrice)
+                    .filter(Objects::nonNull)
+                    .min(BigDecimal::compareTo)
+                    .orElse(BigDecimal.ZERO) : BigDecimal.ZERO;
+
+            String mainImg = p.getImages() != null ? p.getImages().stream()
+                    .filter(img -> Boolean.TRUE.equals(img.getIsThumbnail()))
+                    .map(ProductImage::getImageUrl)
+                    .findFirst()
+                    .orElseGet(() -> p.getImages().isEmpty() ? null : p.getImages().get(0).getImageUrl())
+                    : null;
+
+            return ProductSuggestionResponse.builder()
+                    .id(p.getId())
+                    .name(p.getName())
+                    .slug(p.getSlug())
+                    .minPrice(minPrice)
+                    .mainImageUrl(mainImg)
+                    .categoryName(p.getCategory() != null ? p.getCategory().getName() : "")
+                    .build();
+        }).toList();
     }
 }
